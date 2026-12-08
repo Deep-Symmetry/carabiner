@@ -24,7 +24,7 @@ env:
 jobs:
   build_windows:
     name: Build Windows executable
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
 
     steps:
@@ -47,7 +47,7 @@ jobs:
         git submodule update --init --recursive
         mkdir build
         cd build
-        cmake -G "Visual Studio 16 2019" ..
+        cmake -G "Visual Studio 18 2026" -A x64 ..
         cmake --build . --config Release
         cd bin\Release
         7z a $env:windows_zip_name Carabiner.exe
