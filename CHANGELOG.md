@@ -6,7 +6,15 @@ This change log follows the conventions of
 
 ## [Unreleased][unreleased]
 
-Nothing so far.
+### Fixed
+
+- Eliminate crash caused by trying to start Link during static initialization ([Issue #24](https://github.com/Deep-Symmetry/carabiner/issues/24), thanks [@aimerie](https://github.com/aimerie)).
+
+### Changed
+
+- Updated Ableton Link to release 4.1.1
+- Updated gflags to release 2.3.1
+- Updated CMakeLists.txt minimum cmake version to 3.5 so that current cmake releases would build it.
 
 
 ## [1.2.0] - 2024-07-07

@@ -40,7 +40,18 @@ static const bool poll_dummy = gflags::RegisterFlagValidator(&FLAGS_poll, &valid
 DEFINE_bool(daemon, false, "Operate in daemon mode, suppresses status line");
 
 // Our interface to the Link session
-ableton::Link linkInstance(120.);
+//
+// Constructed on first use (from main) rather than as a namespace-scope global:
+// ableton::Link starts asio's "Link Main" thread in its constructor, and if that
+// happens during static initialization the thread can enter io_context::run()
+// before asio's own static TSS keys (call_stack<>::top_) are created, which
+// later crashes in scheduler::compensating_work_started().
+//
+// Thanks to https://github.com/aimerie for this fix.
+static ableton::Link& linkInstance() {
+  static ableton::Link instance(120.);
+  return instance;
+}
 
 // Keep track of open TCP connections, and those which need updates sent to them
 std::set<struct mg_connection *> activeConnections, updatedConnections;
@@ -51,11 +62,11 @@ bool syncStartStop = false;
 
 // Send a message describing the current state of the Link session.
 static void reportStatus(struct mg_connection *nc) {
-  const std::chrono::microseconds time = linkInstance.clock().micros();
-  const ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
+  const std::chrono::microseconds time = linkInstance().clock().micros();
+  const ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
   std::string playingState = sessionState.isPlaying()? "true" : "false";
   std::string playingResponse = syncStartStop? (" :playing " + playingState) : "";
-  std::string response = "status { :peers " + std::to_string(linkInstance.numPeers()) +
+  std::string response = "status { :peers " + std::to_string(linkInstance().numPeers()) +
     " :bpm " + std::to_string(sessionState.tempo()) +
     " :start " + std::to_string(sessionState.timeAtBeat(0.0, 4.0).count()) +
     " :beat " + std::to_string(sessionState.beatAtTime(time, 4.0)) + playingResponse + " }\n";
@@ -114,9 +125,9 @@ static void handleBpm(std::stringstream &args, struct mg_connection *nc) {
     reportBadArgument("bad-bpm", "Recieved illegal bpm, " + std::to_string(bpm) +
                       "; must be in range 20.0 to 999.0", args, nc);
   } else {
-    ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
-    sessionState.setTempo(bpm, linkInstance.clock().micros());
-    linkInstance.commitAppSessionState(sessionState);
+    ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
+    sessionState.setTempo(bpm, linkInstance().clock().micros());
+    linkInstance().commitAppSessionState(sessionState);
     // No neeed to call reportStatus(nc) because if the BPM changed that will happen on its own.
   }
 }
@@ -137,7 +148,7 @@ static void handleBeatAtTime(std::stringstream &args, struct mg_connection *nc) 
       reportBadArgument("bad-quantum", "Received illegal beat quantum, " + std::to_string(quantum) +
                         "; must be in range 2.0 to 16.0", args, nc);
     } else {
-      ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
+      ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
       double beat = sessionState.beatAtTime(std::chrono::microseconds(when), quantum);
       std::string response = "beat-at-time { :when " + std::to_string(when) +
         " :quantum " + std::to_string(quantum) +
@@ -163,7 +174,7 @@ static void handlePhaseAtTime(std::stringstream &args, struct mg_connection *nc)
       reportBadArgument("bad-quantum", "Received illegal phase quantum, " + std::to_string(quantum) +
                         "; must be in range 2.0 to 16.0", args, nc);
     } else {
-      ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
+      ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
       double phase = sessionState.phaseAtTime(std::chrono::microseconds(when), quantum);
       std::string response = "phase-at-time { :when " + std::to_string(when) +
         " :quantum " + std::to_string(quantum) +
@@ -189,7 +200,7 @@ static void handleTimeAtBeat(std::stringstream &args, struct mg_connection *nc) 
       reportBadArgument("bad-quantum", "Received illegal beat quantum, " + std::to_string(quantum) +
                         "; must be in range 2.0 to 16.0", args, nc);
     } else {
-      ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
+      ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
       std::chrono::microseconds time = sessionState.timeAtBeat(beat, quantum);
       auto micros = std::chrono::duration_cast<std::chrono::microseconds>(time);
       std::string response = "time-at-beat { :beat " + std::to_string(beat) +
@@ -221,13 +232,13 @@ static void handleAdjustBeatAtTime(std::stringstream &args, struct mg_connection
         reportBadArgument("bad-quantum", "Received illegal beat quantum for adjustment, " + std::to_string(quantum) +
                           "; must be in range 2.0 to 16.0", args, nc);
       } else {
-        ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
+        ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
         if (force) {
           sessionState.forceBeatAtTime(beat, std::chrono::microseconds(when), quantum);
         } else {
           sessionState.requestBeatAtTime(beat, std::chrono::microseconds(when), quantum);
         }
-        linkInstance.commitAppSessionState(sessionState);
+        linkInstance().commitAppSessionState(sessionState);
         reportStatus(nc);
       }
     }
@@ -237,7 +248,7 @@ static void handleAdjustBeatAtTime(std::stringstream &args, struct mg_connection
 // Process a request to enable or disable start/stop sync
 static void handleEnableStartStopSync(bool enable, std::stringstream &args, struct mg_connection *nc) {
   syncStartStop = enable;
-  linkInstance.enableStartStopSync(enable);
+  linkInstance().enableStartStopSync(enable);
   reportStatus(nc);
 }
 
@@ -249,9 +260,9 @@ static void handleSetIsPlaying(bool playing, std::stringstream &args, struct mg_
   if (args.fail()) {
     reportBadArgument("bad-time", "Failed to parse time for play or stop", args, nc);
   } else {
-    ableton::Link::SessionState sessionState = linkInstance.captureAppSessionState();
+    ableton::Link::SessionState sessionState = linkInstance().captureAppSessionState();
     sessionState.setIsPlaying(playing, std::chrono::microseconds(when));
-    linkInstance.commitAppSessionState(sessionState);
+    linkInstance().commitAppSessionState(sessionState);
     reportStatus(nc);
   }
 }
@@ -369,11 +380,11 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  linkInstance.setTempoCallback(tempoCallback);
-  linkInstance.setNumPeersCallback(peersCallback);
-  linkInstance.setStartStopCallback(startStopCallback);
-  linkInstance.enableStartStopSync(syncStartStop);
-  linkInstance.enable(true);
+  linkInstance().setTempoCallback(tempoCallback);
+  linkInstance().setNumPeersCallback(peersCallback);
+  linkInstance().setStartStopCallback(startStopCallback);
+  linkInstance().enableStartStopSync(syncStartStop);
+  linkInstance().enable(true);
 
   struct mg_mgr mgr;
   std::string port = "tcp://127.0.0.1:" + std::to_string(FLAGS_port);
@@ -385,8 +396,8 @@ int main(int argc, char* argv[]) {
 
   for (;;) {
     if (!FLAGS_daemon) {
-      std::cout << "Link bpm: " << linkInstance.captureAppSessionState().tempo() <<
-	" Peers: " << linkInstance.numPeers() <<
+      std::cout << "Link bpm: " << linkInstance().captureAppSessionState().tempo() <<
+	" Peers: " << linkInstance().numPeers() <<
 	" Connections: " << activeConnections.size() << "     \r" << std::flush;
     }
     mg_mgr_poll(&mgr, FLAGS_poll);
