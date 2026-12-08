@@ -24,7 +24,7 @@ env:
 jobs:
   build_windows:
     name: Build Windows executable
-    runs-on: windows-2019
+    runs-on: windows-2022
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
 
     steps:
