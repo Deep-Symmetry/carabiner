@@ -6,6 +6,11 @@ This change log follows the conventions of
 
 ## [Unreleased][unreleased]
 
+Nothing so far.
+
+
+## [1.3.0] - 2026-12-11
+
 ### Fixed
 
 - Eliminate crash caused by trying to start Link during static initialization ([Issue #24](https://github.com/Deep-Symmetry/carabiner/issues/24), thanks [@aimerie](https://github.com/aimerie)).
@@ -179,6 +184,7 @@ This change log follows the conventions of
 - Built an implementation which meets the needs of beat-link-trigger.
 
 [unreleased]: https://github.com/Deep-Symmetry/carabiner/compare/v1.2.0...HEAD
+[1.3.0]: https://github.com/Deep-Symmetry/carabiner/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Deep-Symmetry/carabiner/compare/v1.1.6...v1.2.0
 [1.1.6]: https://github.com/Deep-Symmetry/carabiner/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/Deep-Symmetry/carabiner/compare/v1.1.4...v1.1.5
